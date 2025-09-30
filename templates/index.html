@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML Parser - Parse HTML Content</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1><i class="fas fa-code"></i> HTML Parser</h1>
+            <p>Parse HTML content and extract structured information</p>
+        </header>
+
+        <div class="main-content">
+            <div class="input-section">
+                <div class="tabs">
+                    <button class="tab-button active">
+                        <i class="fas fa-code"></i> HTML Content
+                    </button>
+                </div>
+
+                <!-- HTML Content Tab -->
+                <div id="html-tab" class="tab-content active">
+                    <form id="html-form" class="input-form">
+                        <div class="form-group">
+                            <label for="html_content">
+                                <i class="fas fa-file-code"></i> HTML Content
+                            </label>
+                            <textarea 
+                                id="html_content" 
+                                name="html_content" 
+                                placeholder="Paste your HTML content here..."
+                                rows="10"
+                                required
+                                oninput="updateContentSize()"
+                            ></textarea>
+                            <div style="margin-top: 10px;">
+                                <label for="file_input" style="font-size: 12px; color: #666;">
+                                    <i class="fas fa-upload"></i> Or upload HTML file:
+                                </label>
+                                <input type="file" id="file_input" accept=".html,.htm" onchange="loadFile()" style="margin-left: 10px;">
+                            </div>
+                            <div id="content-size" style="font-size: 12px; color: #666; margin-top: 5px;">
+                                Content size: 0 characters (0 MB)
+                            </div>
+                        </div>
+                        <button type="submit" class="parse-button">
+                            <i class="fas fa-play"></i> Parse HTML
+                        </button>
+                    </form>
+                </div>
+
+            </div>
+
+            <div class="output-section">
+                <div class="output-header">
+                    <h2><i class="fas fa-list-alt"></i> Parsed Output</h2>
+                    <div class="output-actions">
+                        <button id="copy-button" class="action-button" onclick="copyOutput()" disabled>
+                            <i class="fas fa-copy"></i> Copy
+                        </button>
+                        <button id="clear-button" class="action-button" onclick="clearOutput()" disabled>
+                            <i class="fas fa-trash"></i> Clear
+                        </button>
+                    </div>
+                </div>
+                <div id="output-content" class="output-content">
+                    <div class="placeholder">
+                        <i class="fas fa-arrow-up"></i>
+                        <p>Enter HTML content or a URL above to see the parsed output here</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="loading" id="loading" style="display: none;">
+            <div class="spinner"></div>
+            <p>Parsing HTML content...</p>
+        </div>
+
+        <div class="error-message" id="error-message" style="display: none;">
+            <i class="fas fa-exclamation-triangle"></i>
+            <span id="error-text"></span>
+        </div>
+    </div>
+
+    <script>
+
+        // HTML form submission
+        document.getElementById('html-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            parseContent('/parse', formData);
+        });
+
+
+        // Parse content function
+        function parseContent(endpoint, formData) {
+            showLoading();
+            hideError();
+
+            console.log('Starting request to:', endpoint);
+            console.log('FormData entries:');
+            for (let [key, value] of formData.entries()) {
+                console.log(key, ':', typeof value, value.length || 'no length');
+            }
+
+            fetch(endpoint, {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => {
+                console.log('Response status:', response.status);
+                console.log('Response statusText:', response.statusText);
+                console.log('Response headers:', response.headers);
+                console.log('Response ok:', response.ok);
+                console.log('Response type:', response.type);
+                console.log('Response url:', response.url);
+                
+                if (response.status === 413) {
+                    throw new Error('413 Request Entity Too Large - Content is too big');
+                }
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                return response.json();
+            })
+            .then(data => {
+                hideLoading();
+                if (data.success) {
+                    displayOutput(data.formatted_output);
+                } else {
+                    showError(data.error);
+                }
+            })
+            .catch(error => {
+                hideLoading();
+                console.error('Detailed error:', error);
+                console.error('Error name:', error.name);
+                console.error('Error stack:', error.stack);
+                showError(`Error: ${error.message}`);
+            });
+        }
+
+        // Display output
+        function displayOutput(output) {
+            const outputContent = document.getElementById('output-content');
+            outputContent.innerHTML = `<pre class="parsed-output">${escapeHtml(output)}</pre>`;
+            
+            // Enable action buttons
+            document.getElementById('copy-button').disabled = false;
+            document.getElementById('clear-button').disabled = false;
+        }
+
+        // Copy output to clipboard
+        function copyOutput() {
+            const outputText = document.querySelector('.parsed-output').textContent;
+            navigator.clipboard.writeText(outputText).then(() => {
+                // Show temporary success message
+                const button = document.getElementById('copy-button');
+                const originalText = button.innerHTML;
+                button.innerHTML = '<i class="fas fa-check"></i> Copied!';
+                button.style.backgroundColor = '#28a745';
+                
+                setTimeout(() => {
+                    button.innerHTML = originalText;
+                    button.style.backgroundColor = '';
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy: ', err);
+            });
+        }
+
+        // Clear output
+        function clearOutput() {
+            const outputContent = document.getElementById('output-content');
+            outputContent.innerHTML = `
+                <div class="placeholder">
+                    <i class="fas fa-arrow-up"></i>
+                    <p>Enter HTML content or a URL above to see the parsed output here</p>
+                </div>
+            `;
+            
+            // Disable action buttons
+            document.getElementById('copy-button').disabled = true;
+            document.getElementById('clear-button').disabled = true;
+        }
+
+        // Show loading
+        function showLoading() {
+            document.getElementById('loading').style.display = 'flex';
+        }
+
+        // Hide loading
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        // Show error
+        function showError(message) {
+            const errorElement = document.getElementById('error-message');
+            const errorText = document.getElementById('error-text');
+            errorText.textContent = message;
+            errorElement.style.display = 'flex';
+            
+            // Auto-hide error after 5 seconds
+            setTimeout(() => {
+                hideError();
+            }, 5000);
+        }
+
+        // Hide error
+        function hideError() {
+            document.getElementById('error-message').style.display = 'none';
+        }
+
+        // Escape HTML for display
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Add some sample HTML on page load
+        window.addEventListener('load', function() {
+            const textarea = document.getElementById('html_content');
+            if (textarea.value === '') {
+                textarea.value = `<!DOCTYPE html>
+<html>
+<head>
+    <title>Sample Page</title>
+    <meta name="description" content="A sample HTML page for testing">
+</head>
+<body>
+    <h1>Welcome to HTML Parser</h1>
+    <p>This is a sample paragraph with some <a href="https://example.com">link text</a>.</p>
+    <h2>Features</h2>
+    <ul>
+        <li>Parse HTML content</li>
+        <li>Extract links and images</li>
+        <li>Parse from URLs</li>
+    </ul>
+    <img src="https://via.placeholder.com/150" alt="Sample image">
+</body>
+</html>`;
+            }
+            
+            // Update content size on page load
+            updateContentSize();
+        });
+
+        // Load file content
+        function loadFile() {
+            const fileInput = document.getElementById('file_input');
+            const file = fileInput.files[0];
+            
+            if (file) {
+                console.log('File selected:', file.name, 'Size:', (file.size / (1024 * 1024)).toFixed(2), 'MB');
+                
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const textarea = document.getElementById('html_content');
+                    textarea.value = e.target.result;
+                    updateContentSize();
+                };
+                reader.readAsText(file);
+            }
+        }
+
+        // Update content size display
+        function updateContentSize() {
+            const textarea = document.getElementById('html_content');
+            const content = textarea.value;
+            const charCount = content.length;
+            const byteCount = new Blob([content]).size;
+            const mbCount = (byteCount / (1024 * 1024)).toFixed(2);
+            
+            const sizeDisplay = document.getElementById('content-size');
+            sizeDisplay.textContent = `Content size: ${charCount.toLocaleString()} characters (${mbCount} MB)`;
+            
+            // Change color if approaching limit
+            if (byteCount > 80 * 1024 * 1024) { // 80MB
+                sizeDisplay.style.color = '#dc3545';
+            } else if (byteCount > 50 * 1024 * 1024) { // 50MB
+                sizeDisplay.style.color = '#ffc107';
+            } else {
+                sizeDisplay.style.color = '#666';
+            }
+        }
+
+
+    </script>
+</body>
+</html>
+
